@@ -29,7 +29,26 @@ async function run() {
     // Connect the client to the server	(optional starting in v4.7)
     await client.connect();
 
-   
+    const AppOrbit = client.db("AppOrbit");
+    const usersCollection = AppOrbit.collection("userData");
+    const productCollection = AppOrbit.collection("productsData");
+
+    app.post("/userInfo", async (req, res) => {
+      const { name, email, photo } = req.body;
+      const userData = {
+        name,
+        email,
+        photo,
+        role: "users",
+        subscription: false,
+        postLimit: 1,
+        createdAt: new Date(),
+      };
+      const result = await usersCollection.insertOne(userData);
+      res.send(result);
+    });
+
+    
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
