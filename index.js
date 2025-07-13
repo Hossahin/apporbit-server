@@ -48,6 +48,13 @@ async function run() {
       res.send(result);
     });
 
+    app.get("/pending-products", async (req, res) => {
+      const query = { status: "pending" };
+
+      const result = await productCollection.find(query).toArray();
+      res.send(result);
+    });
+
     app.post("/productInfo", async (req, res) => {
       const {
         productName,
@@ -94,8 +101,8 @@ async function run() {
 }
 run().catch(console.dir);
 
-app.get("/products/:id", function (req, res, next) {
-  res.json({ msg: "This is CORS-enabled for all origins!" });
+app.get("/", (req, res) => {
+  res.send("AppOrbit Server");
 });
 
 app.listen(port, () => {
