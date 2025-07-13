@@ -48,7 +48,39 @@ async function run() {
       res.send(result);
     });
 
-    
+    app.post("/productInfo", async (req, res) => {
+      const {
+        productName,
+        photo,
+        description,
+        ownerName,
+        ownerEmail,
+        ownerImage,
+        externalLink,
+        tags,
+      } = req.body;
+
+      const productData = {
+        productName,
+        productImage: photo,
+        description,
+        ownerName,
+        ownerEmail,
+        ownerImage,
+        externalLink,
+        status: "pending",
+        timestamp: new Date(),
+        votes: 0,
+        voteDetails: [],
+        reviews: [],
+        isFeatured: false,
+        moderatedBy: null,
+        report: false,
+        tags,
+      };
+      const result = await productCollection.insertOne(productData);
+      res.send(result);
+    });
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
