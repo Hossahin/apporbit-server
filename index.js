@@ -478,7 +478,12 @@ async function run() {
 
 
 
-
+    app.post("/product-review", async (req, res) => {
+      const review = req.body;
+      console.log("productReview", review);
+      const result = await reviewCollection.insertOne(review);
+      res.send(result);
+    });
 
 
 
