@@ -167,7 +167,11 @@ async function run() {
 
 
 
-
+ app.get("/reported-contents", async (req, res) => {
+      const query = { report: true };
+      const result = await productCollection.find(query).toArray();
+      res.send(result);
+    });
 
 
 
