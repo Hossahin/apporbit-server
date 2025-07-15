@@ -184,6 +184,46 @@ async function run() {
 
 
 
+     app.get("/my-products", async (req, res) => {
+      const email = req.query.email;
+      console.log("email", email);
+
+      const query = { ownerEmail: email };
+
+      const result = await productCollection.find(query).toArray();
+
+      res.send(result);
+    });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
     // Send a ping to confirm a successful connection
