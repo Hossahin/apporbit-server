@@ -256,7 +256,15 @@ async function run() {
 
 
 
+    app.get("/feature-product", async (req, res) => {
+      const query = { status: "Accepted", isFeatured: true };
+      const result = await productCollection
+        .find(query)
+        .sort({ timestamp: -1 })
+        .toArray();
 
+      res.send(result);
+    });
 
 
 
