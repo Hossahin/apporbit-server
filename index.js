@@ -145,6 +145,11 @@ async function run() {
 
 
 
+    app.get("/coupon", async (req, res) => {
+      const result = await couponCollection.find().toArray();
+      res.send(result);
+    });
+
 
 
 
