@@ -285,7 +285,31 @@ async function run() {
     });
 
 
+    app.put("/vote-product/:id", async (req, res) => {
+      const id = req.params.id;
+      const { userEmail } = req.body;
 
+      const filter = { _id: new ObjectId(id) };
+      const product = await productCollection.findOne(filter);
+
+      // Prevent owner from voting
+      if (product.ownerEmail === userEmail) {
+        return res.send({ isOwner: true });
+      }
+
+      // Check if already voted
+      if (product.voteDetails?.includes(userEmail)) {
+        return res.send({ alreadyVoted: true });
+      }
+
+      const updateDoc = {
+        $inc: { votes: 1 },
+        $addToSet: { voteDetails: userEmail },
+      };
+
+      const result = await productCollection.updateOne(filter, updateDoc);
+      res.send(result);
+    });
 
 
 
