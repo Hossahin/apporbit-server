@@ -198,7 +198,51 @@ async function run() {
 
 
 
+      app.get("/dashboard/summary", async (req, res) => {
+      try {
+        // Users
+        const totalUsers = await usersCollection.estimatedDocumentCount();
+        const adminCount = await usersCollection.countDocuments({
+          role: "Admin",
+        });
+        const moderatorCount = await usersCollection.countDocuments({
+          role: "Moderator",
+        });
+        const userCount = await usersCollection.countDocuments({
+          role: "users",
+        });
 
+        // Products
+        const totalProducts = await productCollection.estimatedDocumentCount();
+        const acceptedCount = await productCollection.countDocuments({
+          status: "Accepted",
+        });
+        const rejectedCount = await productCollection.countDocuments({
+          status: "Rejected",
+        });
+        const pendingCount = await productCollection.countDocuments({
+          status: "pending",
+        });
+
+        res.send({
+          users: {
+            total: totalUsers,
+            admins: adminCount,
+            moderators: moderatorCount,
+            regular: userCount,
+          },
+          products: {
+            total: totalProducts,
+            accepted: acceptedCount,
+            rejected: rejectedCount,
+            pending: pendingCount,
+          },
+        });
+      } catch (error) {
+        console.error("Dashboard summary error:", error);
+        res.status(500).send({ message: "Internal server error" });
+      }
+    });
 
 
 
