@@ -338,6 +338,43 @@ async function run() {
 
 
 
+      app.patch("/status-update/:id", async (req, res) => {
+      const id = req.params.id;
+      const { status } = req.body;
+
+      const query = { _id: new ObjectId(id) };
+      let updatedDoc = {};
+
+      if (status === "Admin") {
+        updatedDoc = { $set: { role: "Admin" } };
+      } else if (status === "Moderator") {
+        updatedDoc = { $set: { role: "Moderator" } };
+      } else {
+        return res.status(400).send({ error: "Invalid status" });
+      }
+
+      try {
+        const result = await usersCollection.updateOne(query, updatedDoc);
+        res.send(result);
+      } catch (error) {
+        console.error("Update failed:", error);
+        res.status(500).send({ error: "Internal Server Error" });
+      }
+    });
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
