@@ -365,7 +365,31 @@ async function run() {
 
 
 
+    app.patch("/product-status-update/:id", async (req, res) => {
+      const id = req.params.id;
+      const { status } = req.body;
 
+      const query = { _id: new ObjectId(id) };
+      let updatedDoc = {};
+
+      if (status === "Accepted") {
+        updatedDoc = { $set: { status: "Accepted" } };
+      } else if (status === "Rejected") {
+        updatedDoc = { $set: { status: "Rejected" } };
+      } else if (status === "Featured") {
+        updatedDoc = { $set: { isFeatured: true } };
+      } else {
+        return res.status(400).send({ error: "Invalid status" });
+      }
+
+      try {
+        const result = await productCollection.updateOne(query, updatedDoc);
+        res.send(result);
+      } catch (error) {
+        console.error("Update failed:", error);
+        res.status(500).send({ error: "Internal Server Error" });
+      }
+    });
 
 
 
