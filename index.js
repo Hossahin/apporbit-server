@@ -394,7 +394,22 @@ async function run() {
 
 
 
+  app.post("/create-payment-intent", async (req, res) => {
+      const { email, subscriptionCostInCents } = req.body;
 
+      console.log(email, subscriptionCostInCents);
+
+      try {
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: subscriptionCostInCents, // amount in cents
+          currency: "usd",
+          payment_method_types: ["card"],
+        });
+        res.json({ clientSecret: paymentIntent.client_secret });
+      } catch (error) {
+        res.status(500).json({ error: error.message });
+      }
+    });
 
 
 
