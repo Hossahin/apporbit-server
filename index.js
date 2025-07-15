@@ -413,6 +413,64 @@ async function run() {
 
 
 
+    app.post("/payments", async (req, res) => {
+      try {
+        const { email, subscription_fee, transactionId, paymentMethod } =
+          req.body;
+
+        console.log("334", req.body);
+
+        // 1. Mark parcel as paid
+
+        const result = await usersCollection.updateOne(
+          { email },
+          {
+            $set: {
+              subscription: true,
+              postLimit: "Unlimited",
+            },
+          }
+        );
+
+        if (result?.modifiedCount === 0) {
+          return res
+            .status(404)
+            .send({ message: "payment not found or already paid" });
+        }
+
+        // 2. Insert into payments collection
+        const paymentData = {
+          email,
+          subscription_fee,
+          paymentMethod,
+          transactionId,
+          paid_at_String: new Date().toISOString(),
+          paid_at: new Date(),
+        };
+
+        const paymentResult = await paymentCollection.insertOne(paymentData);
+
+        res.status(201).send({
+          message: "Payment recorded and Parcel marked as paid!",
+          insertedId: paymentResult.insertedId,
+        });
+      } catch (err) {
+        console.error("Payment confirmation failed:", err);
+        res.status(500).json({ error: "Payment processing failed" });
+      }
+    });
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
