@@ -153,7 +153,11 @@ async function run() {
 
 
 
-
+ app.post("/coupon", async (req, res) => {
+      const coupon = req.body;
+      const result = await couponCollection.insertOne(coupon);
+      res.send(result);
+    });
 
 
 
