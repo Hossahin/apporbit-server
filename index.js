@@ -173,7 +173,14 @@ async function run() {
       res.send(result);
     });
 
+     app.delete("/product-delete/:id", async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) };
+      console.log(query);
 
+      const result = await productCollection.deleteOne(query);
+      res.send(result);
+    });
 
 
 
