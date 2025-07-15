@@ -313,7 +313,28 @@ async function run() {
 
 
 
+     app.put("/product-update/:id", async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) };
 
+      const { productName, photo, description, externalLink, tags } = req.body;
+
+      const updatedDoc = {
+        productName,
+        photo,
+        description,
+        externalLink,
+        tags,
+      };
+
+      console.log("161", query, updatedDoc);
+
+      const result = await productCollection.updateOne(query, {
+        $set: updatedDoc,
+      });
+
+      res.send(result);
+    });
 
 
 
