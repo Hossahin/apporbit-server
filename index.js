@@ -268,7 +268,21 @@ async function run() {
 
 
 
+    app.get("/trending-products", async (req, res) => {
+      try {
+        const query = { status: "Accepted" };
+        const trendingProducts = await productCollection
+          .find(query)
+          .sort({ votes: -1 })
+          .limit(6)
+          .toArray();
 
+        res.status(200).json(trendingProducts);
+      } catch (error) {
+        console.error("Failed to fetch trending products:", error);
+        res.status(500).json({ message: "Internal Server Error" });
+      }
+    });
 
 
 
