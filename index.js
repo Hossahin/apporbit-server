@@ -117,6 +117,42 @@ async function run() {
       }
     });
 
+
+
+  app.patch("/postLimit/:email", async (req, res) => {
+      const email = req.params.email;
+      console.log("74", email);
+      try {
+        const result = await usersCollection.updateOne(
+          { email, postLimit: { $gte: 1 } },
+          { $inc: { postLimit: -1 } }
+        );
+
+        console.log("80", result);
+        if (result.modifiedCount > 0) {
+          res.send({ success: true, message: "Post limit decremented." });
+        } else {
+          res.send({ success: false, message: "User not found or no change." });
+        }
+      } catch (error) {
+        console.error(error);
+        res
+          .status(500)
+          .send({ success: false, message: "Error updating postLimit." });
+      }
+    });
+
+
+
+
+
+
+
+
+
+
+
+
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
     console.log(
