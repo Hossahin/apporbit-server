@@ -1,9 +1,10 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
-const { MongoClient, ServerApiVersion } = require("mongodb");
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 var app = express();
 const port = process.env.PORT || 3000;
+const stripe = require("stripe")(process.env.PAYMENT_GETEWAY_KEY);
 
 app.use(
   cors({
@@ -32,7 +33,11 @@ async function run() {
     const AppOrbit = client.db("AppOrbit");
     const usersCollection = AppOrbit.collection("userData");
     const productCollection = AppOrbit.collection("productsData");
+    const reviewCollection = AppOrbit.collection("reviewData");
+    const couponCollection = AppOrbit.collection("couponData");
+    const paymentCollection = AppOrbit.collection("paymentData");
 
+    // done
     app.post("/userInfo", async (req, res) => {
       const { name, email, photo } = req.body;
       const userData = {
@@ -48,13 +53,18 @@ async function run() {
       res.send(result);
     });
 
+    // done
     app.get("/pending-products", async (req, res) => {
-      const query = { status: "pending" };
-
-      const result = await productCollection.find(query).toArray();
-      res.send(result);
+      try {
+        const result = await productCollection.find({}).toArray();
+        const sorted = result.sort((a, b) => (a.status === "pending" ? -1 : 1));
+        res.send(sorted);
+      } catch (error) {
+        res.status(500).send({ error: "Failed to fetch products" });
+      }
     });
 
+    // done
     app.post("/productInfo", async (req, res) => {
       const {
         productName,
@@ -79,7 +89,6 @@ async function run() {
         timestamp: new Date(),
         votes: 0,
         voteDetails: [],
-        reviews: [],
         isFeatured: false,
         moderatedBy: null,
         report: false,
@@ -87,6 +96,25 @@ async function run() {
       };
       const result = await productCollection.insertOne(productData);
       res.send(result);
+    });
+
+    
+
+    app.get("/userInfo/:email", async (req, res) => {
+      try {
+        const email = req.params.email;
+        const query = { email };
+        const result = await usersCollection.findOne(query);
+
+        if (!result) {
+          return res.status(404).json({ message: "User not found" });
+        }
+
+        res.send(result);
+      } catch (error) {
+        console.error("Error fetching user:", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
     });
 
     // Send a ping to confirm a successful connection
