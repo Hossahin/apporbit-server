@@ -5,6 +5,17 @@ const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 var app = express();
 const port = process.env.PORT || 3000;
 const stripe = require("stripe")(process.env.PAYMENT_GETEWAY_KEY);
+const admin = require("firebase-admin");
+
+const decoded = Buffer.from(
+  process.env.FIREBASE_SERVICE_KEY,
+  "base64"
+).toString("utf-8");
+var serviceAccount = JSON.parse(decoded);
+
+admin.initializeApp({
+  credential: admin.credential.cert(serviceAccount),
+});
 
 app.use(
   cors({
@@ -25,6 +36,23 @@ const client = new MongoClient(uri, {
   },
 });
 
+const verifyJWT = async (req, res, next) => {
+  const token = req?.headers?.authorization?.split(" ")[1];
+  console.log(token);
+
+  if (!token) return res.status(401).send({ message: "Unauthorized Access!" });
+
+  try {
+    const decoded = await admin.auth().verifyIdToken(token);
+    req.tokenEmail = decoded.email;
+    console.log(decoded);
+    next();
+  } catch (err) {
+    console.log(err);
+    return res.status(401).send({ message: "Unauthorized Access!" });
+  }
+};
+
 async function run() {
   try {
     // Connect the client to the server	(optional starting in v4.7)
@@ -36,6 +64,7 @@ async function run() {
     const reviewCollection = AppOrbit.collection("reviewData");
     const couponCollection = AppOrbit.collection("couponData");
     const paymentCollection = AppOrbit.collection("paymentData");
+    const newsletterCollection = AppOrbit.collection("newsletter");
 
     // done
     app.post("/userInfo", async (req, res) => {
@@ -64,7 +93,6 @@ async function run() {
       }
     });
 
-    // done
     app.post("/productInfo", async (req, res) => {
       const {
         productName,
@@ -98,7 +126,38 @@ async function run() {
       res.send(result);
     });
 
-    
+    app.post("/subscribenewsletter", async (req, res) => {
+      try {
+        const data = req.body;
+        const updateDoc = { ...data, subscribedAt: new Date() };
+        const result = await newsletterCollection.insertOne(updateDoc);
+        res.send(result);
+      } catch (error) {
+        console.error("Subscribe error:", error);
+        res.send({ message: "Internal server error." });
+      }
+    });
+
+    app.get("/products/search", async (req, res) => {
+      try {
+        const searchParams = req.query.searchParams;
+
+        let query = {};
+
+        if (searchParams) {
+          query = {
+            tags: { $in: [new RegExp(searchParams, "i")] },
+          };
+        }
+
+        const result = await productCollection.find(query).limit(3).toArray();
+
+        res.status(200).send(result);
+      } catch (error) {
+        console.error("Search error:", error);
+        res.status(500).send({ error: "Server error while searching." });
+      }
+    });
 
     app.get("/userInfo/:email", async (req, res) => {
       try {
@@ -117,9 +176,7 @@ async function run() {
       }
     });
 
-
-
-  app.patch("/postLimit/:email", async (req, res) => {
+    app.patch("/postLimit/:email", async (req, res) => {
       const email = req.params.email;
       console.log("74", email);
       try {
@@ -142,38 +199,92 @@ async function run() {
       }
     });
 
-
-
-
     app.get("/coupon", async (req, res) => {
-      const result = await couponCollection.find().toArray();
+      try {
+        const result = await couponCollection
+          .find()
+          .sort({ expiryDate: 1 })
+          .toArray();
+
+        res.send(result);
+      } catch (err) {
+        console.error("Error fetching coupons:", err);
+        res.status(500).send({ error: "Server error retrieving coupons." });
+      }
+    });
+
+    app.put("/coupon/:id", async (req, res) => {
+      const id = req.params.id;
+      const data = req.body;
+      const query = { _id: new ObjectId(id) };
+      console.log(query);
+
+      const updateDoc = {
+        $set: data,
+      };
+
+      const result = await couponCollection.updateOne(query, updateDoc);
+      console.log(result);
       res.send(result);
     });
 
+    app.get("/coupon/:id", async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) };
+      console.log(id);
 
+      const result = await couponCollection.findOne(query);
+      res.send(result);
+    });
 
-
- app.post("/coupon", async (req, res) => {
+    app.post("/coupon", async (req, res) => {
       const coupon = req.body;
       const result = await couponCollection.insertOne(coupon);
       res.send(result);
     });
 
+    app.delete("/coupon/:id", async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) };
+      try {
+        const result = await couponCollection.deleteOne(query);
+        res.send(result);
+      } catch (error) {
+        console.error("Delete error:", error);
+        res.status(500).send({ message: "Failed to delete the coupon." });
+      }
+    });
 
- app.get("/manage-users", async (req, res) => {
+    app.get("/manage-users", async (req, res) => {
       const result = await usersCollection.find().toArray();
       res.send(result);
     });
 
+    app.put("/reported-contents/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        const query = { _id: new ObjectId(id), report: { $ne: true } };
 
+        const updatedDoc = {
+          $set: { report: true },
+        };
 
- app.get("/reported-contents", async (req, res) => {
+        const result = await productCollection.updateOne(query, updatedDoc);
+
+        res.send(result);
+      } catch (error) {
+        console.error("Reporting Error:", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
+    app.get("/reported-contents", async (req, res) => {
       const query = { report: true };
       const result = await productCollection.find(query).toArray();
       res.send(result);
     });
 
-     app.delete("/product-delete/:id", async (req, res) => {
+    app.delete("/product-delete/:id", async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
       console.log(query);
@@ -182,9 +293,7 @@ async function run() {
       res.send(result);
     });
 
-
-
-     app.get("/my-products", async (req, res) => {
+    app.get("/my-products", async (req, res) => {
       const email = req.query.email;
       console.log("email", email);
 
@@ -195,10 +304,7 @@ async function run() {
       res.send(result);
     });
 
-
-
-
-      app.get("/dashboard/summary", async (req, res) => {
+    app.get("/dashboard/summary", async (req, res) => {
       try {
         // Users
         const totalUsers = await usersCollection.estimatedDocumentCount();
@@ -244,17 +350,21 @@ async function run() {
       }
     });
 
+    app.get("/product", async (req, res) => {
+      const result = await productCollection
+        .find()
+        .sort({ timestamp: -1 })
+        .toArray();
+      res.send(result);
+    });
 
-
-     app.get("/product-details/:id", async (req, res) => {
+    app.get("/product-details/:id", async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
 
       const result = await productCollection.findOne(query);
       res.send(result);
     });
-
-
 
     app.get("/feature-product", async (req, res) => {
       const query = { status: "Accepted", isFeatured: true };
@@ -265,8 +375,6 @@ async function run() {
 
       res.send(result);
     });
-
-
 
     app.get("/trending-products", async (req, res) => {
       try {
@@ -283,7 +391,6 @@ async function run() {
         res.status(500).json({ message: "Internal Server Error" });
       }
     });
-
 
     app.put("/vote-product/:id", async (req, res) => {
       const id = req.params.id;
@@ -311,9 +418,7 @@ async function run() {
       res.send(result);
     });
 
-
-
-     app.put("/product-update/:id", async (req, res) => {
+    app.put("/product-update/:id", async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
 
@@ -336,9 +441,7 @@ async function run() {
       res.send(result);
     });
 
-
-
-      app.patch("/status-update/:id", async (req, res) => {
+    app.patch("/status-update/:id", async (req, res) => {
       const id = req.params.id;
       const { status } = req.body;
 
@@ -361,9 +464,6 @@ async function run() {
         res.status(500).send({ error: "Internal Server Error" });
       }
     });
-
-
-
 
     app.patch("/product-status-update/:id", async (req, res) => {
       const id = req.params.id;
@@ -391,10 +491,7 @@ async function run() {
       }
     });
 
-
-
-
-  app.post("/create-payment-intent", async (req, res) => {
+    app.post("/create-payment-intent", async (req, res) => {
       const { email, subscriptionCostInCents } = req.body;
 
       console.log(email, subscriptionCostInCents);
@@ -410,8 +507,6 @@ async function run() {
         res.status(500).json({ error: error.message });
       }
     });
-
-
 
     app.post("/payments", async (req, res) => {
       try {
@@ -460,9 +555,20 @@ async function run() {
       }
     });
 
+    app.get("/product-review", async (req, res) => {
+      try {
+        const result = await reviewCollection
+          .find()
+          .sort({ timestamp: -1 })
+          .toArray();
+        res.status(200).send(result);
+      } catch (error) {
+        console.error("Error fetching product reviews:", error);
+        res.status(500).send({ message: "Failed to fetch product reviews" });
+      }
+    });
 
-
-      app.get("/product-review/:id", async (req, res) => {
+    app.get("/product-review/:id", async (req, res) => {
       const id = req.params.id;
 
       const query = { productId: id };
@@ -475,24 +581,12 @@ async function run() {
       res.send(result);
     });
 
-
-
-
     app.post("/product-review", async (req, res) => {
       const review = req.body;
       console.log("productReview", review);
       const result = await reviewCollection.insertOne(review);
       res.send(result);
     });
-
-
-
-
-
-
-
-
-
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
