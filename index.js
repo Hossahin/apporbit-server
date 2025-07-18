@@ -64,7 +64,7 @@ async function run() {
     const reviewCollection = AppOrbit.collection("reviewData");
     const couponCollection = AppOrbit.collection("couponData");
     const paymentCollection = AppOrbit.collection("paymentData");
-    const newsletterCollection = AppOrbit.collection("newsletter");
+    const newsletterCollection = AppOrbit.collection("newsletterData");
 
     // done
     app.post("/userInfo", async (req, res) => {
@@ -82,8 +82,24 @@ async function run() {
       res.send(result);
     });
 
+    app.get("/users/role/:email", verifyJWT, async (req, res) => {
+      const email = req.params.email;
+
+      try {
+        const user = await usersCollection.findOne({ email: email });
+
+        if (!user) {
+          return res.status(404).send({ message: "User not found" });
+        }
+        res.send({ role: user.role || "users" });
+      } catch (error) {
+        console.error("Error fetching user role:", error);
+        res.status(500).send({ message: "Internal server error" });
+      }
+    });
+
     // done
-    app.get("/pending-products", async (req, res) => {
+    app.get("/pending-products", verifyJWT, async (req, res) => {
       try {
         const result = await productCollection.find({}).toArray();
         const sorted = result.sort((a, b) => (a.status === "pending" ? -1 : 1));
@@ -93,7 +109,7 @@ async function run() {
       }
     });
 
-    app.post("/productInfo", async (req, res) => {
+    app.post("/productInfo", verifyJWT, async (req, res) => {
       const {
         productName,
         photo,
@@ -159,7 +175,7 @@ async function run() {
       }
     });
 
-    app.get("/userInfo/:email", async (req, res) => {
+    app.get("/userInfo/:email", verifyJWT, async (req, res) => {
       try {
         const email = req.params.email;
         const query = { email };
@@ -176,7 +192,7 @@ async function run() {
       }
     });
 
-    app.patch("/postLimit/:email", async (req, res) => {
+    app.patch("/postLimit/:email", verifyJWT, async (req, res) => {
       const email = req.params.email;
       console.log("74", email);
       try {
@@ -213,7 +229,7 @@ async function run() {
       }
     });
 
-    app.put("/coupon/:id", async (req, res) => {
+    app.put("/coupon/:id", verifyJWT, async (req, res) => {
       const id = req.params.id;
       const data = req.body;
       const query = { _id: new ObjectId(id) };
@@ -228,7 +244,7 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/coupon/:id", async (req, res) => {
+    app.get("/coupon/:id", verifyJWT, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
       console.log(id);
@@ -237,13 +253,13 @@ async function run() {
       res.send(result);
     });
 
-    app.post("/coupon", async (req, res) => {
+    app.post("/coupon", verifyJWT, async (req, res) => {
       const coupon = req.body;
       const result = await couponCollection.insertOne(coupon);
       res.send(result);
     });
 
-    app.delete("/coupon/:id", async (req, res) => {
+    app.delete("/coupon/:id", verifyJWT, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
       try {
@@ -255,12 +271,18 @@ async function run() {
       }
     });
 
-    app.get("/manage-users", async (req, res) => {
+    app.get("/manage-users", verifyJWT, async (req, res) => {
       const result = await usersCollection.find().toArray();
       res.send(result);
     });
 
-    app.put("/reported-contents/:id", async (req, res) => {
+    app.get("/reported-contents", verifyJWT, async (req, res) => {
+      const query = { report: true };
+      const result = await productCollection.find(query).toArray();
+      res.send(result);
+    });
+
+    app.put("/reported-contents/:id", verifyJWT, async (req, res) => {
       try {
         const id = req.params.id;
         const query = { _id: new ObjectId(id), report: { $ne: true } };
@@ -278,13 +300,7 @@ async function run() {
       }
     });
 
-    app.get("/reported-contents", async (req, res) => {
-      const query = { report: true };
-      const result = await productCollection.find(query).toArray();
-      res.send(result);
-    });
-
-    app.delete("/product-delete/:id", async (req, res) => {
+    app.delete("/product-delete/:id", verifyJWT, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
       console.log(query);
@@ -293,7 +309,7 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/my-products", async (req, res) => {
+    app.get("/my-products", verifyJWT, async (req, res) => {
       const email = req.query.email;
       console.log("email", email);
 
@@ -304,7 +320,7 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/dashboard/summary", async (req, res) => {
+    app.get("/dashboard/summary", verifyJWT, async (req, res) => {
       try {
         // Users
         const totalUsers = await usersCollection.estimatedDocumentCount();
@@ -358,7 +374,7 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/product-details/:id", async (req, res) => {
+    app.get("/product-details/:id", verifyJWT, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
 
@@ -418,7 +434,7 @@ async function run() {
       res.send(result);
     });
 
-    app.put("/product-update/:id", async (req, res) => {
+    app.put("/product-update/:id", verifyJWT, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
 
@@ -432,8 +448,6 @@ async function run() {
         tags,
       };
 
-      console.log("161", query, updatedDoc);
-
       const result = await productCollection.updateOne(query, {
         $set: updatedDoc,
       });
@@ -441,7 +455,7 @@ async function run() {
       res.send(result);
     });
 
-    app.patch("/status-update/:id", async (req, res) => {
+    app.patch("/status-update/:id", verifyJWT, async (req, res) => {
       const id = req.params.id;
       const { status } = req.body;
 
@@ -465,7 +479,7 @@ async function run() {
       }
     });
 
-    app.patch("/product-status-update/:id", async (req, res) => {
+    app.patch("/product-status-update/:id", verifyJWT, async (req, res) => {
       const id = req.params.id;
       const { status } = req.body;
 
@@ -491,7 +505,7 @@ async function run() {
       }
     });
 
-    app.post("/create-payment-intent", async (req, res) => {
+    app.post("/create-payment-intent", verifyJWT, async (req, res) => {
       const { email, subscriptionCostInCents } = req.body;
 
       console.log(email, subscriptionCostInCents);
@@ -508,14 +522,12 @@ async function run() {
       }
     });
 
-    app.post("/payments", async (req, res) => {
+    app.post("/payments", verifyJWT, async (req, res) => {
       try {
         const { email, subscription_fee, transactionId, paymentMethod } =
           req.body;
 
         console.log("334", req.body);
-
-        // 1. Mark parcel as paid
 
         const result = await usersCollection.updateOne(
           { email },
@@ -568,7 +580,7 @@ async function run() {
       }
     });
 
-    app.get("/product-review/:id", async (req, res) => {
+    app.get("/product-review/:id", verifyJWT, async (req, res) => {
       const id = req.params.id;
 
       const query = { productId: id };
@@ -581,7 +593,7 @@ async function run() {
       res.send(result);
     });
 
-    app.post("/product-review", async (req, res) => {
+    app.post("/product-review", verifyJWT, async (req, res) => {
       const review = req.body;
       console.log("productReview", review);
       const result = await reviewCollection.insertOne(review);
