@@ -19,7 +19,7 @@ admin.initializeApp({
 
 app.use(
   cors({
-    origin: ["http://localhost:5173"],
+    origin: ["http://localhost:5173", "https://assignment-12-apporbit.web.app"],
     credentials: true,
   })
 );
@@ -48,18 +48,15 @@ async function run() {
 
     const verifyJWT = async (req, res, next) => {
       const token = req?.headers?.authorization?.split(" ")[1];
-      console.log(token);
+  
 
       if (!token)
         return res.status(401).send({ message: "Unauthorized Access!" });
-
       try {
         const decoded = await admin.auth().verifyIdToken(token);
         req.tokenEmail = decoded.email;
-        console.log(decoded);
         next();
       } catch (err) {
-        console.log(err);
         return res.status(401).send({ message: "Unauthorized Access!" });
       }
     };
@@ -251,14 +248,11 @@ async function run() {
 
     app.patch("/postLimit/:email", verifyJWT, async (req, res) => {
       const email = req.params.email;
-      console.log("74", email);
       try {
         const result = await usersCollection.updateOne(
           { email, postLimit: { $gte: 1 } },
           { $inc: { postLimit: -1 } }
         );
-
-        console.log("80", result);
         if (result.modifiedCount > 0) {
           res.send({ success: true, message: "Post limit decremented." });
         } else {
@@ -290,22 +284,17 @@ async function run() {
       const id = req.params.id;
       const data = req.body;
       const query = { _id: new ObjectId(id) };
-      console.log(query);
-
       const updateDoc = {
         $set: data,
       };
 
       const result = await couponCollection.updateOne(query, updateDoc);
-      console.log(result);
       res.send(result);
     });
 
     app.get("/coupon/:id", verifyJWT, verifyAdmin, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
-      console.log(id);
-
       const result = await couponCollection.findOne(query);
       res.send(result);
     });
@@ -368,20 +357,14 @@ async function run() {
     app.delete("/product-delete/:id", verifyJWT, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
-      console.log(query);
-
       const result = await productCollection.deleteOne(query);
       res.send(result);
     });
 
     app.get("/my-products", verifyJWT, async (req, res) => {
       const email = req.query.email;
-      console.log("email", email);
-
       const query = { ownerEmail: email };
-
       const result = await productCollection.find(query).toArray();
-
       res.send(result);
     });
 
@@ -593,9 +576,6 @@ async function run() {
 
     app.post("/create-payment-intent", verifyJWT, async (req, res) => {
       const { email, subscriptionCostInCents } = req.body;
-
-      console.log(email, subscriptionCostInCents);
-
       try {
         const paymentIntent = await stripe.paymentIntents.create({
           amount: subscriptionCostInCents, 
@@ -612,9 +592,6 @@ async function run() {
       try {
         const { email, subscription_fee, transactionId, paymentMethod } =
           req.body;
-
-        console.log("334", req.body);
-
         const result = await usersCollection.updateOne(
           { email },
           {
@@ -666,10 +643,7 @@ async function run() {
 
     app.get("/product-review/:id", verifyJWT, async (req, res) => {
       const id = req.params.id;
-
       const query = { productId: id };
-
-      console.log("query", query);
       const result = await reviewCollection
         .find(query)
         .sort({ timestamp: -1 })
@@ -679,7 +653,6 @@ async function run() {
 
     app.post("/product-review", verifyJWT, async (req, res) => {
       const review = req.body;
-      console.log("productReview", review);
       const result = await reviewCollection.insertOne(review);
       res.send(result);
     });
