@@ -36,28 +36,8 @@ const client = new MongoClient(uri, {
   },
 });
 
-const verifyJWT = async (req, res, next) => {
-  const token = req?.headers?.authorization?.split(" ")[1];
-  console.log(token);
-
-  if (!token) return res.status(401).send({ message: "Unauthorized Access!" });
-
-  try {
-    const decoded = await admin.auth().verifyIdToken(token);
-    req.tokenEmail = decoded.email;
-    console.log(decoded);
-    next();
-  } catch (err) {
-    console.log(err);
-    return res.status(401).send({ message: "Unauthorized Access!" });
-  }
-};
-
 async function run() {
   try {
-    // Connect the client to the server	(optional starting in v4.7)
-    await client.connect();
-
     const AppOrbit = client.db("AppOrbit");
     const usersCollection = AppOrbit.collection("userData");
     const productCollection = AppOrbit.collection("productsData");
@@ -66,7 +46,66 @@ async function run() {
     const paymentCollection = AppOrbit.collection("paymentData");
     const newsletterCollection = AppOrbit.collection("newsletterData");
 
-    // done
+    const verifyJWT = async (req, res, next) => {
+      const token = req?.headers?.authorization?.split(" ")[1];
+      console.log(token);
+
+      if (!token)
+        return res.status(401).send({ message: "Unauthorized Access!" });
+
+      try {
+        const decoded = await admin.auth().verifyIdToken(token);
+        req.tokenEmail = decoded.email;
+        console.log(decoded);
+        next();
+      } catch (err) {
+        console.log(err);
+        return res.status(401).send({ message: "Unauthorized Access!" });
+      }
+    };
+
+    const verifyAdmin = async (req, res, next) => {
+      try {
+        const email = req.tokenEmail;
+
+        if (!email) {
+          return res.status(401).send({ message: "Unauthorized access" });
+        }
+
+        const user = await usersCollection.findOne({ email });
+
+        if (!user || user.role !== "Admin") {
+          return res.status(403).send({ message: "Forbidden access" });
+        }
+
+        next();
+      } catch (error) {
+        console.error("verifyAdmin error:", error);
+        res.status(500).send({ message: "Internal server error" });
+      }
+    };
+
+    const verifyModerator = async (req, res, next) => {
+      try {
+        const email = req.tokenEmail;
+
+        if (!email) {
+          return res.status(401).send({ message: "Unauthorized access" });
+        }
+
+        const user = await usersCollection.findOne({ email });
+
+        if (!user || user.role !== "Moderator") {
+          return res.status(403).send({ message: "Forbidden access" });
+        }
+
+        next();
+      } catch (error) {
+        console.error("verifyModerator error:", error);
+        res.status(500).send({ message: "Internal server error" });
+      }
+    };
+
     app.post("/userInfo", async (req, res) => {
       const { name, email, photo } = req.body;
       const userData = {
@@ -98,16 +137,22 @@ async function run() {
       }
     });
 
-    // done
-    app.get("/pending-products", verifyJWT, async (req, res) => {
-      try {
-        const result = await productCollection.find({}).toArray();
-        const sorted = result.sort((a, b) => (a.status === "pending" ? -1 : 1));
-        res.send(sorted);
-      } catch (error) {
-        res.status(500).send({ error: "Failed to fetch products" });
+    app.get(
+      "/pending-products",
+      verifyJWT,
+      verifyModerator,
+      async (req, res) => {
+        try {
+          const result = await productCollection
+            .find({ status: "pending" })
+            .sort({ timestamp: -1 })
+            .toArray();
+          res.send(result);
+        } catch (error) {
+          res.status(500).send({ error: "Failed to fetch products" });
+        }
       }
-    });
+    );
 
     app.post("/productInfo", verifyJWT, async (req, res) => {
       const {
@@ -157,18 +202,30 @@ async function run() {
     app.get("/products/search", async (req, res) => {
       try {
         const searchParams = req.query.searchParams;
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 3;
+        const skip = (page - 1) * limit;
 
-        let query = {};
+        let query = { status: "Accepted" };
 
         if (searchParams) {
-          query = {
-            tags: { $in: [new RegExp(searchParams, "i")] },
-          };
+          query.tags = { $in: [new RegExp(searchParams, "i")] };
         }
 
-        const result = await productCollection.find(query).limit(3).toArray();
+        const totalCount = await productCollection.countDocuments(query);
+        const totalPages = Math.ceil(totalCount / limit);
 
-        res.status(200).send(result);
+        const products = await productCollection
+          .find(query)
+          .sort({ timestamp: -1 })
+          .skip(skip)
+          .limit(limit)
+          .toArray();
+
+        res.status(200).send({
+          products,
+          totalPages,
+        });
       } catch (error) {
         console.error("Search error:", error);
         res.status(500).send({ error: "Server error while searching." });
@@ -229,7 +286,7 @@ async function run() {
       }
     });
 
-    app.put("/coupon/:id", verifyJWT, async (req, res) => {
+    app.put("/coupon/:id", verifyJWT, verifyAdmin, async (req, res) => {
       const id = req.params.id;
       const data = req.body;
       const query = { _id: new ObjectId(id) };
@@ -244,7 +301,7 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/coupon/:id", verifyJWT, async (req, res) => {
+    app.get("/coupon/:id", verifyJWT, verifyAdmin, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
       console.log(id);
@@ -253,13 +310,13 @@ async function run() {
       res.send(result);
     });
 
-    app.post("/coupon", verifyJWT, async (req, res) => {
+    app.post("/coupon", verifyJWT, verifyAdmin, async (req, res) => {
       const coupon = req.body;
       const result = await couponCollection.insertOne(coupon);
       res.send(result);
     });
 
-    app.delete("/coupon/:id", verifyJWT, async (req, res) => {
+    app.delete("/coupon/:id", verifyJWT, verifyAdmin, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
       try {
@@ -271,16 +328,24 @@ async function run() {
       }
     });
 
-    app.get("/manage-users", verifyJWT, async (req, res) => {
-      const result = await usersCollection.find().toArray();
+    app.get("/manage-users", verifyJWT, verifyAdmin, async (req, res) => {
+      const result = await usersCollection
+        .find()
+        .sort({ createdAt: -1 })
+        .toArray();
       res.send(result);
     });
 
-    app.get("/reported-contents", verifyJWT, async (req, res) => {
-      const query = { report: true };
-      const result = await productCollection.find(query).toArray();
-      res.send(result);
-    });
+    app.get(
+      "/reported-contents",
+      verifyJWT,
+      verifyModerator,
+      async (req, res) => {
+        const query = { report: true };
+        const result = await productCollection.find(query).toArray();
+        res.send(result);
+      }
+    );
 
     app.put("/reported-contents/:id", verifyJWT, async (req, res) => {
       try {
@@ -320,9 +385,8 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/dashboard/summary", verifyJWT, async (req, res) => {
+    app.get("/dashboard/summary", verifyJWT, verifyAdmin, async (req, res) => {
       try {
-        // Users
         const totalUsers = await usersCollection.estimatedDocumentCount();
         const adminCount = await usersCollection.countDocuments({
           role: "Admin",
@@ -333,9 +397,8 @@ async function run() {
         const userCount = await usersCollection.countDocuments({
           role: "users",
         });
-
-        // Products
         const totalProducts = await productCollection.estimatedDocumentCount();
+        const totalReview = await reviewCollection.estimatedDocumentCount();
         const acceptedCount = await productCollection.countDocuments({
           status: "Accepted",
         });
@@ -358,6 +421,7 @@ async function run() {
             accepted: acceptedCount,
             rejected: rejectedCount,
             pending: pendingCount,
+            review: totalReview,
           },
         });
       } catch (error) {
@@ -367,11 +431,26 @@ async function run() {
     });
 
     app.get("/product", async (req, res) => {
+      const page = parseInt(req.query.page) || 1;
+      const limit = parseInt(req.query.limit) || 6;
+      const skip = (page - 1) * limit;
+
+      const filter = { status: "Accepted" };
+
+      const total = await productCollection.countDocuments(filter);
       const result = await productCollection
-        .find()
+        .find(filter)
         .sort({ timestamp: -1 })
+        .skip(skip)
+        .limit(limit)
         .toArray();
-      res.send(result);
+
+      res.send({
+        products: result,
+        total,
+        page,
+        totalPages: Math.ceil(total / limit),
+      });
     });
 
     app.get("/product-details/:id", verifyJWT, async (req, res) => {
@@ -415,12 +494,9 @@ async function run() {
       const filter = { _id: new ObjectId(id) };
       const product = await productCollection.findOne(filter);
 
-      // Prevent owner from voting
       if (product.ownerEmail === userEmail) {
         return res.send({ isOwner: true });
       }
-
-      // Check if already voted
       if (product.voteDetails?.includes(userEmail)) {
         return res.send({ alreadyVoted: true });
       }
@@ -455,55 +531,65 @@ async function run() {
       res.send(result);
     });
 
-    app.patch("/status-update/:id", verifyJWT, async (req, res) => {
-      const id = req.params.id;
-      const { status } = req.body;
+    app.patch(
+      "/status-update/:id",
+      verifyJWT,
+      verifyAdmin,
+      async (req, res) => {
+        const id = req.params.id;
+        const { status } = req.body;
 
-      const query = { _id: new ObjectId(id) };
-      let updatedDoc = {};
+        const query = { _id: new ObjectId(id) };
+        let updatedDoc = {};
 
-      if (status === "Admin") {
-        updatedDoc = { $set: { role: "Admin" } };
-      } else if (status === "Moderator") {
-        updatedDoc = { $set: { role: "Moderator" } };
-      } else {
-        return res.status(400).send({ error: "Invalid status" });
+        if (status === "Admin") {
+          updatedDoc = { $set: { role: "Admin" } };
+        } else if (status === "Moderator") {
+          updatedDoc = { $set: { role: "Moderator" } };
+        } else {
+          return res.status(400).send({ error: "Invalid status" });
+        }
+
+        try {
+          const result = await usersCollection.updateOne(query, updatedDoc);
+          res.send(result);
+        } catch (error) {
+          console.error("Update failed:", error);
+          res.status(500).send({ error: "Internal Server Error" });
+        }
       }
+    );
 
-      try {
-        const result = await usersCollection.updateOne(query, updatedDoc);
-        res.send(result);
-      } catch (error) {
-        console.error("Update failed:", error);
-        res.status(500).send({ error: "Internal Server Error" });
+    app.patch(
+      "/product-status-update/:id",
+      verifyJWT,
+      verifyModerator,
+      async (req, res) => {
+        const id = req.params.id;
+        const { status } = req.body;
+
+        const query = { _id: new ObjectId(id) };
+        let updatedDoc = {};
+
+        if (status === "Accepted") {
+          updatedDoc = { $set: { status: "Accepted" } };
+        } else if (status === "Rejected") {
+          updatedDoc = { $set: { status: "Rejected" } };
+        } else if (status === "Featured") {
+          updatedDoc = { $set: { isFeatured: true } };
+        } else {
+          return res.status(400).send({ error: "Invalid status" });
+        }
+
+        try {
+          const result = await productCollection.updateOne(query, updatedDoc);
+          res.send(result);
+        } catch (error) {
+          console.error("Update failed:", error);
+          res.status(500).send({ error: "Internal Server Error" });
+        }
       }
-    });
-
-    app.patch("/product-status-update/:id", verifyJWT, async (req, res) => {
-      const id = req.params.id;
-      const { status } = req.body;
-
-      const query = { _id: new ObjectId(id) };
-      let updatedDoc = {};
-
-      if (status === "Accepted") {
-        updatedDoc = { $set: { status: "Accepted" } };
-      } else if (status === "Rejected") {
-        updatedDoc = { $set: { status: "Rejected" } };
-      } else if (status === "Featured") {
-        updatedDoc = { $set: { isFeatured: true } };
-      } else {
-        return res.status(400).send({ error: "Invalid status" });
-      }
-
-      try {
-        const result = await productCollection.updateOne(query, updatedDoc);
-        res.send(result);
-      } catch (error) {
-        console.error("Update failed:", error);
-        res.status(500).send({ error: "Internal Server Error" });
-      }
-    });
+    );
 
     app.post("/create-payment-intent", verifyJWT, async (req, res) => {
       const { email, subscriptionCostInCents } = req.body;
@@ -512,7 +598,7 @@ async function run() {
 
       try {
         const paymentIntent = await stripe.paymentIntents.create({
-          amount: subscriptionCostInCents, // amount in cents
+          amount: subscriptionCostInCents, 
           currency: "usd",
           payment_method_types: ["card"],
         });
@@ -544,8 +630,6 @@ async function run() {
             .status(404)
             .send({ message: "payment not found or already paid" });
         }
-
-        // 2. Insert into payments collection
         const paymentData = {
           email,
           subscription_fee,
@@ -601,10 +685,10 @@ async function run() {
     });
 
     // Send a ping to confirm a successful connection
-    await client.db("admin").command({ ping: 1 });
-    console.log(
-      "Pinged your deployment. You successfully connected to MongoDB!"
-    );
+    // await client.db("admin").command({ ping: 1 });
+    // console.log(
+    //   "Pinged your deployment. You successfully connected to MongoDB!"
+    // );
   } finally {
     // Ensures that the client will close when you finish/error
     // await client.close();
