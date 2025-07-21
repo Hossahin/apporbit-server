@@ -76,7 +76,6 @@ async function run() {
 
         next();
       } catch (error) {
-        console.error("verifyAdmin error:", error);
         res.status(500).send({ message: "Internal server error" });
       }
     };
@@ -97,7 +96,6 @@ async function run() {
 
         next();
       } catch (error) {
-        console.error("verifyModerator error:", error);
         res.status(500).send({ message: "Internal server error" });
       }
     };
@@ -132,7 +130,6 @@ async function run() {
           data: result,
         });
       } catch (error) {
-        console.error("Error inserting user:", error);
         res.status(500).send({ success: false, message: "Server error." });
       }
     });
@@ -148,7 +145,6 @@ async function run() {
         }
         res.send({ role: user.role || "users" });
       } catch (error) {
-        console.error("Error fetching user role:", error);
         res.status(500).send({ message: "Internal server error" });
       }
     });
@@ -160,11 +156,35 @@ async function run() {
       async (req, res) => {
         try {
           const result = await productCollection
-            .find({ status: "pending" })
-            .sort({ timestamp: -1 })
+            .aggregate([
+              {
+                $match: {
+                  status: { $in: ["pending", "Accepted", "Rejected"] },
+                },
+              },
+              {
+                $addFields: {
+                  statusRank: {
+                    $switch: {
+                      branches: [
+                        { case: { $eq: ["$status", "pending"] }, then: 1 },
+                        { case: { $eq: ["$status", "Accepted"] }, then: 2 },
+                        { case: { $eq: ["$status", "Rejected"] }, then: 3 },
+                      ],
+                      default: 4,
+                    },
+                  },
+                },
+              },
+              {
+                $sort: { statusRank: 1, timestamp: -1 },
+              },
+            ])
             .toArray();
+
           res.send(result);
         } catch (error) {
+          console.error("Failed to fetch sorted products:", error);
           res.status(500).send({ error: "Failed to fetch products" });
         }
       }
@@ -194,8 +214,8 @@ async function run() {
         timestamp: new Date(),
         votes: 0,
         voteDetails: [],
+        reportDetails: [],
         isFeatured: false,
-        moderatedBy: null,
         report: false,
         tags,
       };
@@ -210,7 +230,6 @@ async function run() {
         const result = await newsletterCollection.insertOne(updateDoc);
         res.send(result);
       } catch (error) {
-        console.error("Subscribe error:", error);
         res.send({ message: "Internal server error." });
       }
     });
@@ -243,7 +262,6 @@ async function run() {
           totalPages,
         });
       } catch (error) {
-        console.error("Search error:", error);
         res.status(500).send({ error: "Server error while searching." });
       }
     });
@@ -260,7 +278,6 @@ async function run() {
 
         res.send(result);
       } catch (error) {
-        console.error("Error fetching user:", error);
         res.status(500).send({ message: "Internal Server Error" });
       }
     });
@@ -278,7 +295,6 @@ async function run() {
           res.send({ success: false, message: "User not found or no change." });
         }
       } catch (error) {
-        console.error(error);
         res
           .status(500)
           .send({ success: false, message: "Error updating postLimit." });
@@ -294,7 +310,6 @@ async function run() {
 
         res.send(result);
       } catch (err) {
-        console.error("Error fetching coupons:", err);
         res.status(500).send({ error: "Server error retrieving coupons." });
       }
     });
@@ -331,7 +346,6 @@ async function run() {
         const result = await couponCollection.deleteOne(query);
         res.send(result);
       } catch (error) {
-        console.error("Delete error:", error);
         res.status(500).send({ message: "Failed to delete the coupon." });
       }
     });
@@ -350,11 +364,13 @@ async function run() {
       verifyModerator,
       async (req, res) => {
         const query = { report: true };
-        const result = await productCollection.find(query).toArray();
+        const result = await productCollection
+          .find(query)
+          .sort({ timestamp: -1 })
+          .toArray();
         res.send(result);
       }
     );
-
 
     app.put("/reported-contents/:id", verifyJWT, async (req, res) => {
       try {
@@ -376,7 +392,6 @@ async function run() {
         const result = await productCollection.updateOne(filter, updateDoc);
         res.send(result);
       } catch (error) {
-        console.error("Reporting Error:", error);
         res.status(500).send({ message: "Internal Server Error" });
       }
     });
@@ -435,7 +450,6 @@ async function run() {
           },
         });
       } catch (error) {
-        console.error("Dashboard summary error:", error);
         res.status(500).send({ message: "Internal server error" });
       }
     });
@@ -492,7 +506,6 @@ async function run() {
 
         res.status(200).json(trendingProducts);
       } catch (error) {
-        console.error("Failed to fetch trending products:", error);
         res.status(500).json({ message: "Internal Server Error" });
       }
     });
@@ -564,7 +577,6 @@ async function run() {
           const result = await usersCollection.updateOne(query, updatedDoc);
           res.send(result);
         } catch (error) {
-          console.error("Update failed:", error);
           res.status(500).send({ error: "Internal Server Error" });
         }
       }
@@ -595,7 +607,6 @@ async function run() {
           const result = await productCollection.updateOne(query, updatedDoc);
           res.send(result);
         } catch (error) {
-          console.error("Update failed:", error);
           res.status(500).send({ error: "Internal Server Error" });
         }
       }
@@ -650,7 +661,6 @@ async function run() {
           insertedId: paymentResult.insertedId,
         });
       } catch (err) {
-        console.error("Payment confirmation failed:", err);
         res.status(500).json({ error: "Payment processing failed" });
       }
     });
@@ -663,7 +673,6 @@ async function run() {
           .toArray();
         res.status(200).send(result);
       } catch (error) {
-        console.error("Error fetching product reviews:", error);
         res.status(500).send({ message: "Failed to fetch product reviews" });
       }
     });
