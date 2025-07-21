@@ -48,7 +48,6 @@ async function run() {
 
     const verifyJWT = async (req, res, next) => {
       const token = req?.headers?.authorization?.split(" ")[1];
-  
 
       if (!token)
         return res.status(401).send({ message: "Unauthorized Access!" });
@@ -104,18 +103,38 @@ async function run() {
     };
 
     app.post("/userInfo", async (req, res) => {
-      const { name, email, photo } = req.body;
-      const userData = {
-        name,
-        email,
-        photo,
-        role: "users",
-        subscription: false,
-        postLimit: 1,
-        createdAt: new Date(),
-      };
-      const result = await usersCollection.insertOne(userData);
-      res.send(result);
+      try {
+        const { name, email, photo } = req.body;
+
+        const existingUser = await usersCollection.findOne({ email });
+
+        if (existingUser) {
+          return res
+            .status(200)
+            .send({ success: false, message: "User already exists." });
+        }
+
+        const userData = {
+          name,
+          email,
+          photo,
+          role: "users",
+          subscription: false,
+          postLimit: 1,
+          createdAt: new Date(),
+        };
+
+        const result = await usersCollection.insertOne(userData);
+
+        res.status(201).send({
+          success: true,
+          message: "User inserted successfully.",
+          data: result,
+        });
+      } catch (error) {
+        console.error("Error inserting user:", error);
+        res.status(500).send({ success: false, message: "Server error." });
+      }
     });
 
     app.get("/users/role/:email", verifyJWT, async (req, res) => {
@@ -336,17 +355,25 @@ async function run() {
       }
     );
 
+
     app.put("/reported-contents/:id", verifyJWT, async (req, res) => {
       try {
         const id = req.params.id;
-        const query = { _id: new ObjectId(id), report: { $ne: true } };
+        const { userEmail } = req.body;
 
-        const updatedDoc = {
+        const filter = { _id: new ObjectId(id) };
+        const product = await productCollection.findOne(filter);
+
+        if (product?.reportDetails?.includes(userEmail)) {
+          return res.send({ alreadyReported: true });
+        }
+
+        const updateDoc = {
           $set: { report: true },
+          $addToSet: { reportDetails: userEmail },
         };
 
-        const result = await productCollection.updateOne(query, updatedDoc);
-
+        const result = await productCollection.updateOne(filter, updateDoc);
         res.send(result);
       } catch (error) {
         console.error("Reporting Error:", error);
@@ -578,7 +605,7 @@ async function run() {
       const { email, subscriptionCostInCents } = req.body;
       try {
         const paymentIntent = await stripe.paymentIntents.create({
-          amount: subscriptionCostInCents, 
+          amount: subscriptionCostInCents,
           currency: "usd",
           payment_method_types: ["card"],
         });
