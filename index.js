@@ -238,7 +238,7 @@ async function run() {
       try {
         const searchParams = req.query.searchParams;
         const page = parseInt(req.query.page) || 1;
-        const limit =  3;
+        const limit = 3;
         const skip = (page - 1) * limit;
 
         let query = { status: "Accepted" };
@@ -302,6 +302,18 @@ async function run() {
     });
 
     app.get("/coupon", async (req, res) => {
+      try {
+        const result = await couponCollection
+          .find()
+          .sort({ expiryDate: 1 })
+          .toArray();
+
+        res.send(result);
+      } catch (err) {
+        res.status(500).send({ error: "Server error retrieving coupons." });
+      }
+    });
+    app.get("/admin-page-coupon", verifyJWT, verifyAdmin, async (req, res) => {
       try {
         const result = await couponCollection
           .find()
@@ -693,13 +705,11 @@ async function run() {
       res.send(result);
     });
 
-
     // await client.db("admin").command({ ping: 1 });
     // console.log(
     //   "Pinged your deployment. You successfully connected to MongoDB!"
     // );
   } finally {
-
     // await client.close();
   }
 }
