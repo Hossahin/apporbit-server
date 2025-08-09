@@ -99,5 +99,63 @@ This is the backend server for the AppOrbit Platform. It provides secure APIs, u
 |--------|------------------------|--------------------------|-----------------------------|
 | GET    | `/dashboard/summary`   | verifyJWT, verifyAdmin   | Get admin dashboard summary  |
 
+
+### 🛠️ Local Setup Guide
+
+Follow these steps to run the project locally:
+
+---
+
+### 1️⃣ **Clone the Repository**
+
+```bash
+git clone https://github.com/Hossahin/apporbit-server.git
+```
+
+---
+
+### 2️⃣ **Navigate to the Project Directory**
+
+```bash
+cd apporbit-server
+```
+
+---
+
+### 3️⃣ **Install Dependencies**
+
+```bash
+npm install
+```
+
+---
+
+### 4️⃣ **Set Up Environment Variables**
+
+> Create a `.env` file in the root directory and add the following:
+
+```env
+DB_USER=your_database_username
+DB_PASS=your_database_password
+
+FIREBASE_SERVICE_KEY=your_firebase_key //base64
+```
+
+---
+
+### 5️⃣ **Start the server with:**
+
+```bash
+nodemon index.js
+```
+
+---
+
+### 6️⃣ **Open the App in Browser**
+
+Visit the local server:
+
+> 🌐 [http://localhost:3000](http://localhost:3000)
+
 ---
 
